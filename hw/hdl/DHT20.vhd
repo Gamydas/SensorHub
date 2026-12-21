@@ -436,13 +436,15 @@ BEGIN  -- start of architecture --
       cnt_meas <= 0;
       meas_done <= '0';
     ELSIF (clk = '1' AND clk'event) THEN
-      meas_done <= '0'; -- default assignment 
       IF (state = wait_meas) THEN
         cnt_meas <= cnt_meas + 1;
         IF (cnt_meas = C_MEAS_CYCLES - 1) THEN
           meas_done <= '1';
           cnt_meas <= 0;
         END IF;
+      ELSE
+        cnt_meas <= 0;
+        meas_done <= '0';
       END IF;
     END IF;
   END PROCESS;
