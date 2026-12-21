@@ -210,7 +210,7 @@ BEGIN  -- start of architecture --
     IF (rst = '1') THEN
       w_cnt <= 0;
     ELSIF (clk = '1' AND clk'event) THEN
-      IF (load = '1' AND state = start) THEN
+      IF (load = '1' AND state = idle) THEN
         w_cnt <= to_integer(unsigned(w_amt));
       ELSIF (state = write AND ByC_done = '1') THEN
         w_cnt <= w_cnt - 1; -- this cant underflow during a write
@@ -224,7 +224,7 @@ BEGIN  -- start of architecture --
     IF (rst = '1') THEN
       r_cnt <= 0;
     ELSIF (clk = '1' AND clk'event) THEN
-      IF (load = '1' AND state = start) THEN
+      IF (load = '1' AND state = idle) THEN
         r_cnt <= to_integer(unsigned(r_amt));
       ELSIF ((state = read_ack OR state = read_nack) AND ByC_done = '1') THEN
         r_cnt <= r_cnt - 1;
@@ -295,6 +295,7 @@ BEGIN  -- start of architecture --
 
       WHEN idle =>
 
+        load <= '1';                      -- loads counters over the entire duration of start
         IF (S = '1') THEN
           next_state <= start;
         END IF;
@@ -304,7 +305,6 @@ BEGIN  -- start of architecture --
         IF (ByC_done = '1') THEN
           next_state <= address;
         END IF;
-        load <= '1';                      -- loads counters over the entire duration of start
       WHEN address =>
 
         IF (ByC_done = '1') THEN
