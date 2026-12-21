@@ -38,7 +38,8 @@ USE IEEE.NUMERIC_STD.ALL;
          rst : IN STD_LOGIC;
          req : IN STD_LOGIC_VECTOR(n_sens-1 DOWNTO 0);
          done  : IN STD_LOGIC_VECTOR(n_sens-1 DOWNTO 0);
-         grant : OUT STD_LOGIC_VECTOR(n_sens-1 DOWNTO 0)
+         grant : OUT STD_LOGIC_VECTOR(n_sens-1 DOWNTO 0);
+         busy : IN STD_LOGIC
     );
   END ENTITY;
 
@@ -80,21 +81,43 @@ BEGIN  -- start of architecture --
   -- FSM
   --------------------------------------------------------------------------
 
+  sens_cnt: PROCESS(all)
+  BEGIN
+    IF (rst = '1') THEN 
+      p_cur_sen <= 0;
+    ELSIF clk = '1' AND clk'event THEN 
+      case state is 
+        WHEN idle => 
+        
+        IF (s_req(p_cur_sen) = '0') THEN 
+          IF (p_cur_sen = n_sens - 1) THEN 
+            p_cur_sen <= 0;                   -- wrap around
+          ELSIF (p_cur_sen /= n_sens - 1) THEN 
+            p_cur_sen <= p_cur_sen + 1;       -- check next sensor
+          END IF;
+        END IF;
+        WHEN released => 
+
+          IF (p_cur_sen = n_sens - 1) THEN 
+            p_cur_sen <= 0;                   -- wrap around
+          ELSE 
+            p_cur_sen <= p_cur_sen + 1;       -- increment pointer
+          END IF;
+
+        WHEN OTHERS => 
+          NULL;
+      END CASE;
+    END IF;
+  END PROCESS;
 
   in_net: PROCESS(all)
   BEGIN
-    IF (rst = '1') THEN 
-      p_cur_sen <= 0; 
-    ELSIF clk = '1' AND clk'event THEN 
+    next_state <= state;
       case state is 
         WHEN idle => 
     
           IF (s_req(p_cur_sen) = '1') THEN 
             next_state <= granted;
-          ELSIF (p_cur_sen = n_sens - 1) THEN 
-            p_cur_sen <= 0;                   -- wrap around
-          ELSE 
-            p_cur_sen <= p_cur_sen + 1;       -- check next sensor
           END IF;
         
         WHEN granted => 
@@ -102,11 +125,13 @@ BEGIN  -- start of architecture --
             next_state <= released;
           END IF;
 
-        WHEN released => 
-          p_cur_sen <= p_cur_sen + 1;         -- increment pointer
-          next_state <= idle;                 -- back to idle
+        WHEN released =>
+
+          IF (busy = '0') THEN 
+            next_state <= idle;                 -- back to idle
+          END IF;
+
       END CASE;
-    END IF;
   END PROCESS;
 
   mem: PROCESS(all)
@@ -120,6 +145,7 @@ BEGIN  -- start of architecture --
 
   out_net: PROCESS(all)
   BEGIN 
+    s_grant <= (OTHERS => '0');
     CASE state is
       WHEN idle => 
         
@@ -129,9 +155,11 @@ BEGIN  -- start of architecture --
         
         s_grant(p_cur_sen) <= '1';
 
-      WHEN released => 
+      WHEN released =>
 
-        s_grant(p_cur_sen) <= '0';
+        IF (busy = '0') THEN  
+          s_grant(p_cur_sen) <= '0';
+        END IF;
 
     END CASE;
 
