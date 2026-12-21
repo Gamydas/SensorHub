@@ -1,5 +1,7 @@
 
+#include <stdint.h>
 #include <string.h>
+#include <stdio.h>
 #include <include/lwip/err.h>
 #include <include/lwip/sys.h>
 #include <lwip/netif.h>
@@ -16,6 +18,22 @@
 #include "lwip/apps/httpd.h"
 #include "lwip/tcpip.h"
 #include "xgpio.h"
+#include "xil_io.h"
+#include "xscugic.h"
+#include "xparameters.h"
+
+#define TEMP_REG XPAR_MYIP_0_BASEADDR
+#define HUMID_REG XPAR_MYIP_0_BASEADDR + 0x4
+#define PRES_REG XPAR_MYIP_0_BASEADDR + 0x8
+#define SENSOR_IRQ_ID    61    // IRQ_F2P[0]
+#define SENSOR_IRQ_PRIO  0xA0  // must be >= configMAX_API_CALL_INTERRUPT_PRIORITY << 3 for FromISR calls
+
+extern XScuGic xInterruptController;
+
+volatile uint32_t temp;
+volatile uint32_t humidity;
+volatile uint32_t pressure;
+static TaskHandle_t sensor_task_handle;
 
 extern XTtcPs_Config XTtcPs_ConfigTable[];
 // this is the network interface of lwip, needs to be global and exist throughout the entire runtime
@@ -120,6 +138,44 @@ const char *led_handler(int iIndex, int iNumParams, char *pcParam[], char *pcVal
     return "/index.html";
 }
 
+void sensor_isr(void *CallBackRef)
+{
+    (void)CallBackRef;
+    temp     = Xil_In32(TEMP_REG);
+    humidity = Xil_In32(HUMID_REG);
+    pressure = Xil_In32(PRES_REG);
+    BaseType_t woken = pdFALSE;
+    vTaskNotifyGiveFromISR(sensor_task_handle, &woken);
+    portYIELD_FROM_ISR(woken);
+}
+
+void sensor_task(void *pvParameters)
+{
+    (void)pvParameters;
+    portTASK_USES_FLOATING_POINT();
+    float f_temp;
+    float f_humid;
+    float f_pres;
+    
+    xil_printf("sensor task started\r\n");
+
+    // rising edge: irq is a one-cycle pulse and never acknowledged
+    XScuGic_SetPriTrigTypeByDistAddr(XPAR_XSCUGIC_0_BASEADDR, SENSOR_IRQ_ID, SENSOR_IRQ_PRIO, 0x3);
+    xPortInstallInterruptHandler(SENSOR_IRQ_ID, sensor_isr, NULL);
+    vPortEnableInterrupt(SENSOR_IRQ_ID);
+
+    while(1)
+    {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        xil_printf("irq\r\n");
+        f_humid = (float)humidity * 100.0f /1048576.0f;
+        f_temp  = (float)temp * 200.0f /1048576.0f - 50.0f;
+        f_pres =  pressure;
+        printf("temp: %08f  humid: %08f  pres: %08f\r\n", f_temp, f_humid, f_pres);
+    }
+}
+
+
 
 int main()
 {
@@ -143,7 +199,8 @@ int main()
         xil_printf("ERROR CREATING TASK. EXITING.\r\n");
         while(1);
     }
-    
+    if (xTaskCreate(sensor_task, "sensor", 1024, NULL, DEFAULT_THREAD_PRIO, &sensor_task_handle) != pdPASS)
+        xil_printf("ERROR CREATING SENSOR TASK\r\n");
     vTaskStartScheduler();
     xil_printf("ERROR STARTING SCHEDULER. EXITING.\r\n");
     while(1);
