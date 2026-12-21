@@ -40,12 +40,36 @@ set_property target_language $language [current_project]
 
 add_files -fileset constrs_1 [file join $repo_root hw constraints $const_master]
 
+### Custom IP repository (myip), must be known before the bd script instantiates it
+set_property ip_repo_paths [file join $repo_root ip_repo] [current_project]
+update_ip_catalog
+
+### HDL sources, must exist before the bd script references sensorhub_top as module
+set hdl_dir [file join $repo_root hw hdl]
+set hdl_libs [dict create \
+   sensorhub {sensorhub_top.vhd master_cntrl.vhd DHT20.vhd BMP280.vhd} \
+   i2c       {i2c/i2c_master.vhd i2c/i2c_bytecontrol.vhd i2c/i2c_bitcontrol.vhd} \
+]
+dict for {lib srcs} $hdl_libs {
+   foreach src $srcs {
+      set path [file join $hdl_dir $src]
+      add_files -fileset sources_1 $path
+      set_property library $lib [get_files $path]
+      set_property file_type {VHDL 2008} [get_files $path]
+   }
+}
+
+### ILA used inside sensorhub_top, copied into the project since build/ is recreated each run
+import_files -fileset sources_1 [file join $repo_root hw ip ila_0.xci]
+
 ### Source Block Design
 source [file join $script_folder bd_sensorhub.tcl]
+# global synthesis, otherwise the SDA tristate inside the module reference is converted to logic
+set_property synth_checkpoint_mode None [get_files sensorhub.bd]
 ### Create VHDL Wrapper for bd
 make_wrapper -top -force -add [get_files sensorhub.bd]
-set_property top sensorhub_wrapper [get_filesets sources_1]
 
+set_property top sensorhub_wrapper [get_filesets sources_1]
 
 ### Synthesis
 launch_runs synth_1 -jobs 4
