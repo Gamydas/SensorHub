@@ -16,6 +16,20 @@
 !hw/hdl/**
 !hw/tb/
 !hw/tb/**
+!hw/ip/
+!hw/ip/ila_0.xci
+
+!ip_repo/
+!ip_repo/myip_1_0/
+!ip_repo/myip_1_0/component.xml
+!ip_repo/myip_1_0/hdl/
+!ip_repo/myip_1_0/hdl/**
+!ip_repo/myip_1_0/xgui/
+!ip_repo/myip_1_0/xgui/**
+!ip_repo/myip_1_0/drivers/
+!ip_repo/myip_1_0/drivers/**
+!ip_repo/myip_1_0/bd/
+!ip_repo/myip_1_0/bd/**
 
 # Vitis: build script, application source, web pages
 !sw/
