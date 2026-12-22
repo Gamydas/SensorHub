@@ -79,8 +79,7 @@ app.import_files(from_loc=str(lwip_http_dir), files=["fs.c"], dest_dir_in_cmp="s
 
 # Only settings deviating from the template's UserConfig.cmake.
 # Generated fsdata.c must come before lwip_http_dir, which is still needed for fsdata.h.
-app.set_app_config(key="USER_COMPILE_DEFINITIONS", values=["LWIP_HTTPD_CGI=1"])
-app.set_app_config(key="USER_COMPILE_DEFINITIONS", values=["LWIP_HTTPD_SSI=1"])
+app.set_app_config(key="USER_COMPILE_DEFINITIONS", values=["LWIP_HTTPD_CGI=1", "LWIP_HTTPD_SSI=1"])
 app.set_app_config(key="USER_INCLUDE_DIRECTORIES", values=[str(fsdata_dir), str(lwip_http_dir)])
 
 app.build()

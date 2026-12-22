@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -19,5 +20,11 @@
   <button type="submit" name="led" value="2">LED2</button>
   <button type="submit" name="led" value="3">LED3</button>
 </form>
+
+  <h1>Sensor Data</h1>
+  <p>Temperature: <!--#temp--> &deg;C</p>
+  <p>Humidity: <!--#humid--> %</p>
+  <p>Air Pressure: <!--#pres--> </p>
+
 </body>
 </html>

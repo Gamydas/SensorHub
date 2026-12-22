@@ -34,6 +34,11 @@ extern XScuGic xInterruptController;
 volatile uint32_t temp;
 volatile uint32_t humidity;
 volatile uint32_t pressure;
+
+volatile float f_temp;
+volatile float f_humid;
+volatile float f_pres;
+
 static TaskHandle_t sensor_task_handle;
 
 extern XTtcPs_Config XTtcPs_ConfigTable[];
@@ -43,16 +48,49 @@ static XGpio AXI_bus;
 #define THREAD_STACKSIZE 1024
 // led handler and cgi table
 const char *led_handler(int iIndex, int iNumParams, char *pcParam[], char *pcValue[]);
+
 static const tCGI cgi_table[] = {
 { "/led.cgi", led_handler },
 };
+
+static const char *ssi_tags[] = {
+  "temp",
+  "humid",
+  "pres"
+};
+
+#define NUM_SSI_TAGS (sizeof(ssi_tags) / sizeof(char *))
+
+uint16_t sensor_ssi(int iIndex, char *pcInsert, int iInsertLen) {
+    switch (iIndex) {
+        case 0: // "temp"
+        {
+            return snprintf(pcInsert, iInsertLen, "%.1f", f_temp);
+        }
+        case 1: // "humid"
+        {
+            return snprintf(pcInsert, iInsertLen, "%.1f", f_humid);
+        }
+        case 2: // "pres"
+        {
+            return snprintf(pcInsert, iInsertLen, "%.1f", f_pres);
+        }
+        default:
+            return 0;
+    }
+}
+
 
 static void httpd_init_wrapper(void *ctx)
 {
 	(void)ctx;
 	httpd_init();	
-    http_set_cgi_handlers(cgi_table, sizeof(cgi_table) / sizeof(cgi_table[0]));
+  http_set_cgi_handlers(cgi_table, sizeof(cgi_table) / sizeof(cgi_table[0]));
+  http_set_ssi_handler(sensor_ssi, ssi_tags, NUM_SSI_TAGS);
 }
+
+
+
 
 void sensor_isr(void *CallBackRef)
 {
@@ -151,7 +189,7 @@ const char *led_handler(int iIndex, int iNumParams, char *pcParam[], char *pcVal
         break;
     }
 
-    return "/index.html";
+    return "/index.shtml";
 }
 
 
@@ -160,13 +198,7 @@ void sensor_task(void *pvParameters)
 {
     (void)pvParameters;
     portTASK_USES_FLOATING_POINT();
-    float f_temp;
-    float f_humid;
-    float f_pres;
     
-
-
-
     while(1)
     {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
