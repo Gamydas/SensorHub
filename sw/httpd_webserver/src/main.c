@@ -25,7 +25,8 @@
 #define TEMP_REG XPAR_MYIP_0_BASEADDR
 #define HUMID_REG XPAR_MYIP_0_BASEADDR + 0x4
 #define PRES_REG XPAR_MYIP_0_BASEADDR + 0x8
-#define SENSOR_IRQ_ID    61    // IRQ_F2P[0]
+#define SENSOR_IRQ_ID_ABS    61    // absolute ID for IRQ_F2P[0], only for XScuGic_SetPriTrigTypeByDistAddr
+#define SENSOR_IRQ_ID_REL    29    // relative ID for IRQ_F2P[0] within the SPI space, for xPortInstallInterruptHandler and vPortEnableInterrupt
 #define SENSOR_IRQ_PRIO  0xA0  // must be >= configMAX_API_CALL_INTERRUPT_PRIORITY << 3 for FromISR calls
 
 extern XScuGic xInterruptController;
@@ -53,7 +54,16 @@ static void httpd_init_wrapper(void *ctx)
     http_set_cgi_handlers(cgi_table, sizeof(cgi_table) / sizeof(cgi_table[0]));
 }
 
-
+void sensor_isr(void *CallBackRef)
+{
+    (void)CallBackRef;
+    temp     = Xil_In32(TEMP_REG);
+    humidity = Xil_In32(HUMID_REG);
+    pressure = Xil_In32(PRES_REG);
+    BaseType_t woken = pdFALSE;
+    vTaskNotifyGiveFromISR(sensor_task_handle, &woken);
+    portYIELD_FROM_ISR(woken);
+}
 
 void network_init_task(void *param)
 {
@@ -76,7 +86,13 @@ void network_init_task(void *param)
 	    xil_printf("Error adding N/W interface\r\n");
 	    vTaskDelete(NULL);
     }
-    
+
+    // rising edge
+    XScuGic_SetPriTrigTypeByDistAddr(XPAR_XSCUGIC_0_BASEADDR, SENSOR_IRQ_ID_ABS, SENSOR_IRQ_PRIO, 0x3);
+    xPortInstallInterruptHandler(SENSOR_IRQ_ID_REL, sensor_isr, NULL);
+    vPortEnableInterrupt(SENSOR_IRQ_ID_REL);
+
+
     // sets interface to be default route
     netif_set_default(netif);
     // starts interface
@@ -138,16 +154,7 @@ const char *led_handler(int iIndex, int iNumParams, char *pcParam[], char *pcVal
     return "/index.html";
 }
 
-void sensor_isr(void *CallBackRef)
-{
-    (void)CallBackRef;
-    temp     = Xil_In32(TEMP_REG);
-    humidity = Xil_In32(HUMID_REG);
-    pressure = Xil_In32(PRES_REG);
-    BaseType_t woken = pdFALSE;
-    vTaskNotifyGiveFromISR(sensor_task_handle, &woken);
-    portYIELD_FROM_ISR(woken);
-}
+
 
 void sensor_task(void *pvParameters)
 {
@@ -157,17 +164,12 @@ void sensor_task(void *pvParameters)
     float f_humid;
     float f_pres;
     
-    xil_printf("sensor task started\r\n");
 
-    // rising edge: irq is a one-cycle pulse and never acknowledged
-    XScuGic_SetPriTrigTypeByDistAddr(XPAR_XSCUGIC_0_BASEADDR, SENSOR_IRQ_ID, SENSOR_IRQ_PRIO, 0x3);
-    xPortInstallInterruptHandler(SENSOR_IRQ_ID, sensor_isr, NULL);
-    vPortEnableInterrupt(SENSOR_IRQ_ID);
+
 
     while(1)
     {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        xil_printf("irq\r\n");
         f_humid = (float)humidity * 100.0f /1048576.0f;
         f_temp  = (float)temp * 200.0f /1048576.0f - 50.0f;
         f_pres =  pressure;
@@ -179,8 +181,6 @@ void sensor_task(void *pvParameters)
 
 int main()
 {
-
-    xil_printf("Hello World!\r\n");
 
     // initializing AXI GPIO
     if(XGpio_Initialize(&AXI_bus, XPAR_AXI_GPIO_0_BASEADDR) != XST_SUCCESS)
@@ -194,7 +194,7 @@ int main()
     // xil_printf("TTC0: %x\r\n", XTtcPs_ConfigTable[0].BaseAddress);
     // creates the lwip initializer Task with the above defined function test
     // params: function, name, size in WORDS(1 word on this device is 4 byte), parameters so NULL for this, priority is one higher than the idle task, Reference to interact
-    if (sys_thread_new("LWIP THRD", network_init_task, NULL, 4*THREAD_STACKSIZE, DEFAULT_THREAD_PRIO) == NULL)
+    if (sys_thread_new("LWIP THRD", network_init_task, NULL, 4*THREAD_STACKSIZE, DEFAULT_THREAD_PRIO + 1) == NULL)
     {
         xil_printf("ERROR CREATING TASK. EXITING.\r\n");
         while(1);
