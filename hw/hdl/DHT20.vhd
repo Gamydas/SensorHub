@@ -354,11 +354,6 @@ BEGIN  -- start of architecture --
             rd_started <= '1';
           END IF;
 
-        WHEN wait_req => 
-          IF (val_data = '1') THEN
-            meas_data(39 DOWNTO 20) <= humidity;
-            meas_data(19 DOWNTO 0) <= temp;
-          END IF;
         WHEN wait_meas =>
           rd_started <= '0';
             
@@ -373,12 +368,13 @@ BEGIN  -- start of architecture --
             p_r_idx <= p_r_idx + 1;
           END IF;
           IF (p_r_idx = reg_rd_data'HIGH + 1) THEN
-            humidity(19 DOWNTO 12) <= reg_rd_data(1);
-            humidity(11 DOWNTO 4) <= reg_rd_data(2);
-            humidity(3 DOWNTO 0) <= reg_rd_data(3)(7 DOWNTO 4);
-            temp(19 DOWNTO 16) <= reg_rd_data(3)(3 DOWNTO 0);
-            temp(15 DOWNTO 8) <= reg_rd_data(4);
-            temp(7 DOWNTO 0) <= reg_rd_data(5);
+            meas_data(39 DOWNTO 32) <= reg_rd_data(1);              
+            meas_data(31 DOWNTO 24) <= reg_rd_data(2);              
+            meas_data(23 DOWNTO 20) <= reg_rd_data(3)(7 DOWNTO 4);  
+            meas_data(19 DOWNTO 16) <= reg_rd_data(3)(3 DOWNTO 0);              -- temp msb
+            meas_data(15 DOWNTO 8)  <= reg_rd_data(4);              
+            meas_data(7 DOWNTO 0)   <= reg_rd_data(5); 
+
 
             val_data <= '1'; -- set val data, its reset on the next meas start
             p_r_idx <= 0;
